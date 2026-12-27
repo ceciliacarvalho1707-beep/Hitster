@@ -51,7 +51,7 @@ export interface RemoteGuess {
   aparelho: string;
 }
 
-import { DEFAULT_BROKER, getDeviceConfig, organizerPublicKey, organizerRoom, seal, unseal, viewingAsGuest, type Papel, type Sealed } from './room';
+import { DEFAULT_BROKERS, getDeviceConfig, organizerPublicKey, organizerRoom, seal, unseal, viewingAsGuest, type Papel, type Sealed } from './room';
 
 type Unsub = () => void;
 
@@ -186,6 +186,21 @@ function cloudTransport(db: AnyDb, user: AnyUser | null): Transport {
 
 /* ───────────────────────── Transporte por sala (MQTT na internet) ───────────────────────── */
 
+/** Situação da conexão com os servidores da sala (para mostrar na tela da TV/equipes). */
+export interface ConexaoSala { estado: 'conectando' | 'conectado' | 'erro'; erro?: string }
+const conexoes = new Map<string, ConexaoSala>();
+const conexaoSubs = new Set<() => void>();
+function setConexao(broker: string, c: ConexaoSala) { conexoes.set(broker, c); conexaoSubs.forEach((f) => f()); }
+/** Resumo: conectado se QUALQUER servidor estiver conectado; senão, o último erro visto. */
+export function conexaoSala(): ConexaoSala | null {
+  if (!conexoes.size) return null;
+  const todas = [...conexoes.values()];
+  if (todas.some((c) => c.estado === 'conectado')) return { estado: 'conectado' };
+  const comErro = todas.find((c) => c.erro);
+  return comErro ? { estado: todas.some((c) => c.estado === 'conectando') ? 'conectando' : 'erro', erro: comErro.erro } : { estado: 'conectando' };
+}
+export function onConexaoSala(cb: () => void): Unsub { conexaoSubs.add(cb); return () => { conexaoSubs.delete(cb); }; }
+
 /**
  * Conecta aparelhos diferentes pela internet usando um servidor MQTT público.
  * - Estado público: tópico `hitster-party/v1/<sala>/estado`, mensagem RETIDA (quem chega depois recebe na hora).
@@ -205,10 +220,16 @@ function roomTransport(sala: string, broker: string, papel: Papel): Transport {
   const chanLast = new Map<string, unknown>();
   const T_CANAL = `${base}/canal/`;
 
+  setConexao(broker, { estado: 'conectando' });
+  let ultimoErro: string | undefined;
   const clientPromise = import('mqtt').then(({ default: mqtt }) => {
     const client = mqtt.connect(broker, { clientId: `hp-${papel}-${Math.random().toString(36).slice(2, 10)}`, clean: true, reconnectPeriod: 3000, connectTimeout: 10000 });
-    client.on('error', () => undefined); // reconexão automática; o status aparece na tela
+    // reconexão automática; a situação aparece na tela
+    client.on('error', (e: Error) => { ultimoErro = e?.message || 'erro de conexão'; setConexao(broker, { estado: 'erro', erro: ultimoErro }); });
+    client.on('reconnect', () => setConexao(broker, { estado: 'conectando', erro: ultimoErro }));
+    client.on('offline', () => setConexao(broker, { estado: 'erro', erro: ultimoErro || 'não conseguiu falar com o servidor da sala' }));
     client.on('connect', () => {
+      setConexao(broker, { estado: 'conectado' });
       client.subscribe(T_ESTADO, { qos: 1 });
       if (papel === 'organizador') client.subscribe(T_PALPITES, { qos: 1 });
       for (const name of chanSubs.keys()) client.subscribe(T_CANAL + name, { qos: 1 });
@@ -226,6 +247,7 @@ function roomTransport(sala: string, broker: string, papel: Papel): Transport {
     });
     return client;
   });
+  clientPromise.catch((e: Error) => setConexao(broker, { estado: 'erro', erro: `este navegador não abriu a conexão (${e?.message || e})` }));
 
   return {
     kind: 'sala',
@@ -243,7 +265,10 @@ function roomTransport(sala: string, broker: string, papel: Papel): Transport {
       if (!last?.chave) throw new Error('Ainda conectando à sala do organizador. Espere alguns segundos e tente de novo.');
       const sealed = await seal(g, last.chave);
       const client = await clientPromise;
-      await new Promise<void>((res, rej) => client.publish(T_PALPITES, JSON.stringify(sealed), { qos: 1 }, (err) => (err ? rej(new Error('Sem conexão com a sala. Confira a internet.')) : res())));
+      await new Promise<void>((res, rej) => {
+        const t = setTimeout(() => rej(new Error('Sem conexão com a sala. Confira a internet.')), 10000);
+        client.publish(T_PALPITES, JSON.stringify(sealed), { qos: 1 }, (err) => { clearTimeout(t); if (err) rej(new Error('Sem conexão com a sala. Confira a internet.')); else res(); });
+      });
     },
     subscribeGuesses(cb) { guessSubs.add(cb); cb([...guesses.values()]); return () => { guessSubs.delete(cb); }; },
     channel(name) {
@@ -280,13 +305,22 @@ function combine(kind: Transport['kind'], parts: Transport[]): Transport {
       }));
       return () => uns.forEach((u) => u());
     },
-    async sendGuess(g) {
-      const results = await Promise.allSettled(parts.map((p) => p.sendGuess(g)));
-      if (results.every((r) => r.status === 'rejected')) throw (results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason;
+    sendGuess(g) {
+      // Vale assim que QUALQUER caminho entregar (um servidor fora do ar não trava o envio).
+      return new Promise<void>((resolve, reject) => {
+        let falhas = 0;
+        parts.forEach((p) => p.sendGuess(g).then(resolve, (e) => { if (++falhas === parts.length) reject(e); }));
+      });
     },
     subscribeGuesses(cb) {
       const byPart = parts.map(() => [] as RemoteGuess[]);
-      const uns = parts.map((p, i) => p.subscribeGuesses((gs) => { byPart[i] = gs; cb(byPart.flat()); }));
+      // O mesmo palpite pode chegar por mais de um servidor: fica só o mais recente de cada aparelho/equipe.
+      const merged = () => {
+        const m = new Map<string, RemoteGuess>();
+        for (const g of byPart.flat()) { const k = `${g.aparelho}:${g.teamId}`; const o = m.get(k); if (!o || g.em >= o.em) m.set(k, g); }
+        return [...m.values()];
+      };
+      const uns = parts.map((p, i) => p.subscribeGuesses((gs) => { byPart[i] = gs; cb(merged()); }));
       return () => uns.forEach((u) => u());
     },
     channel(name) {
@@ -324,7 +358,8 @@ export function getTransport(): Promise<Transport> {
     const papel: Papel = convidado ? (/equipe/.test(window.location.hash) ? 'equipe' : 'tv') : 'organizador';
     const sala = convidado ? cfg.sala : organizerRoom();
     if (sala && typeof window !== 'undefined' && window.isSecureContext !== false) {
-      return combine('sala', [localTransport(), roomTransport(sala, cfg.broker || DEFAULT_BROKER, papel)]);
+      const brokers = cfg.broker ? [cfg.broker] : DEFAULT_BROKERS;
+      return combine('sala', [localTransport(), ...brokers.map((b) => roomTransport(sala, b, papel))]);
     }
     return localTransport();
   })();

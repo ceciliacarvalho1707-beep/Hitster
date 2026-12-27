@@ -27,6 +27,8 @@ export interface TvInfo {
   tocando?: boolean;
   /** Problema ao tocar (ex.: navegador bloqueou o som ou não toca conteúdo protegido). */
   problema?: string;
+  /** Só "sinal de vida" (a TV continua aberta); não traz novidade. */
+  pulso?: boolean;
   em: string;
 }
 interface TokenMsg { para: string | null; selado?: Sealed; em: string }
@@ -46,10 +48,14 @@ function setPaired(code: string | null) {
 
 let info: TvInfo | null = null;
 let infoRecebidaEm = 0;
+/** Última vez que a TV deu sinal (mensagem nova ou "sinal de vida"). */
+let vivaEm = 0;
+/** TV que não dá sinal há mais que isso é considerada fechada (ela manda sinal a cada 60 s). */
+const TV_SUMIU_MS = 150_000;
 const listeners = new Set<() => void>();
 function emit() { listeners.forEach((l) => l()); }
 export function onTvChange(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
-export function tvInfo(): TvInfo | null { return info; }
+export function tvInfo(): TvInfo | null { return info && Date.now() - vivaEm < TV_SUMIU_MS ? info : null; }
 
 let started = false;
 let lastSent = '';
@@ -64,10 +70,15 @@ export async function startOrganizerLink(): Promise<void> {
   t.channel(CH_INFO).subscribe((d) => {
     const v = d as TvInfo;
     if (!v || typeof v.codigo !== 'string' || !v.pub) return;
+    vivaEm = Date.now();
+    // Sinal de vida da MESMA TV: só confirma que ela continua aberta.
+    if (v.pulso && info && info.codigo === v.codigo) { emit(); return; }
     if (v.deviceId && v.deviceId !== info?.deviceId) aparelhoAtual = null; // a TV recarregou: vale o código novo
     info = v; infoRecebidaEm = Date.now(); emit();
     void sendToken();
   });
+  // Reavalia de tempos em tempos para sumir com TVs que foram fechadas.
+  setInterval(emit, 30_000);
   sp.onAuthChange(() => { void sendToken(); });
   timer = setInterval(() => { void sendToken(); }, 4 * 60_000);
 }

@@ -4,7 +4,7 @@ import { Segmented, Toggle, TopBar } from '../components/ui';
 import { SpotifyConnectCard } from '../components/spotify';
 import { TvSpotifyCard } from '../components/tvSpotify';
 import { switchDevice } from '../components/rooms';
-import { DEFAULT_BROKER, getDeviceConfig, newRoomCode, organizerRoom, setDeviceConfig, setOrganizerRoom } from '../lib/room';
+import { BACKUP_BROKER, DEFAULT_BROKER, getDeviceConfig, newRoomCode, organizerRoom, setDeviceConfig, setOrganizerRoom } from '../lib/room';
 import { navigate } from '../router';
 import { hashPin, settingsActions, useAppState } from '../store/store';
 import type { Tolerancia } from '../types';
@@ -103,7 +103,7 @@ function DevicesSettings() {
       </div>
       <details className="small" style={{ marginTop: 10 }}>
         <summary>Avançado: servidor de conexão</summary>
-        <p className="muted">A TV e os celulares se falam por um servidor MQTT público ({DEFAULT_BROKER}). Os palpites viajam criptografados. Para usar outro servidor (WebSocket seguro), informe o endereço abaixo, igual em todos os aparelhos.</p>
+        <p className="muted">A TV e os celulares se falam por servidores MQTT públicos ({DEFAULT_BROKER} e, de reserva, {BACKUP_BROKER}). Os palpites viajam criptografados. Para usar outro servidor (WebSocket seguro), informe o endereço abaixo, igual em todos os aparelhos.</p>
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (broker && !/^wss?:\/\//.test(broker)) { toast('O endereço precisa começar com wss://', 'erro'); return; } setDeviceConfig({ broker: broker || undefined }); toast('Servidor salvo. Reabrindo…'); setTimeout(() => window.location.reload(), 600); }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder={DEFAULT_BROKER} value={broker} onChange={(e) => setBroker(e.target.value.trim())} aria-label="Servidor MQTT" />
           <button className="btn btn--ghost btn--sm" type="submit">Salvar</button>

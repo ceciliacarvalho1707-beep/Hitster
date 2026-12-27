@@ -154,10 +154,17 @@ export function TvSpotifyPlayer() {
   const [problema, setProblema] = useState('');
   const deviceRef = useRef<string | undefined>(undefined);
 
+  const ultimo = useRef<Omit<TvInfo, 'codigo' | 'pub' | 'em'>>({ status: 'aguardando' });
   const publicar = (s: TvInfo['status'], extra: Partial<TvInfo> = {}) => {
     setStatus(s);
-    void publishTvInfo({ status: s, deviceId: deviceRef.current, ...extra }).catch(() => undefined);
+    ultimo.current = { status: s, deviceId: deviceRef.current, ...extra };
+    void publishTvInfo(ultimo.current).catch(() => undefined);
   };
+  // "Sinal de vida" a cada minuto: o organizador esquece TVs que já foram fechadas.
+  useEffect(() => {
+    const t = setInterval(() => { void publishTvInfo({ ...ultimo.current, pulso: true }).catch(() => undefined); }, 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     let unsub: (() => void) | undefined;

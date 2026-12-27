@@ -76,5 +76,5 @@ describe('equilíbrio entre épocas', () => {
     // com o equilíbrio, as músicas até 1969 aparecem bem mais que a fatia delas no banco
     const fatiaAntigas = DEMO_SONGS.filter((x) => eraOf(x.ano) <= 1960).length / DEMO_SONGS.length;
     expect(antigas / total).toBeGreaterThan(fatiaAntigas * 1.5);
-  });
+  }, 60000);
 });

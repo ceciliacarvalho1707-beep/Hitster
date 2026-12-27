@@ -19,6 +19,10 @@ export interface DeviceConfig {
 }
 
 export const DEFAULT_BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+/** Servidor reserva: todos os aparelhos usam os dois ao mesmo tempo, assim basta um funcionar
+ *  (alguns navegadores de Smart TV não conseguem abrir a conexão com um deles). */
+export const BACKUP_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+export const DEFAULT_BROKERS = [DEFAULT_BROKER, BACKUP_BROKER];
 const KEY = 'hitster-party:aparelho-config';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem 0/O e 1/I
 

@@ -605,3 +605,6 @@ textarea.input, .field textarea { min-height: auto; resize: vertical; }
 
 .tvsp-motivo { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between;
   background: rgba(56, 189, 248, 0.08); border: 1px dashed rgba(56, 189, 248, 0.45); }
+
+.tv__conexao { max-width: 900px; margin: 6px auto 0; line-height: 1.4; }
+.tv__conexao.is-ok { opacity: .8; }

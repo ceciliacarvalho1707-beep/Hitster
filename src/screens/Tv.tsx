@@ -6,7 +6,7 @@ import { TvAudio } from '../components/preview';
 import { TvSpotifyPlayer } from '../components/tvSpotify';
 import { useEffect, useState } from 'react';
 import { useFeedback } from '../components/feedback';
-import { deviceId, getTransport, type PublicScore, type PublicState, type PublicTeam } from '../lib/sync';
+import { conexaoSala, deviceId, getTransport, onConexaoSala, type ConexaoSala, type PublicScore, type PublicState, type PublicTeam } from '../lib/sync';
 import { JoinRoomForm, QrImage, switchDevice } from '../components/rooms';
 import { getDeviceConfig, teamJoinUrl } from '../lib/room';
 import type { Dificuldade } from '../types';
@@ -42,6 +42,25 @@ export function Tv() {
   return <>{<TvScreen />}{(kind === 'sala' || kind === 'local') && (sala || kind === 'local') && <TvSpotifyPlayer />}</>;
 }
 
+/** Mostra se esta TV está falando com o servidor da sala (e o erro, se não estiver). */
+function useConexao(): ConexaoSala | null {
+  const [c, setC] = useState<ConexaoSala | null>(conexaoSala());
+  useEffect(() => onConexaoSala(() => setC(conexaoSala())), []);
+  return c;
+}
+function ConexaoInfo({ sala }: { sala?: string }) {
+  const c = useConexao();
+  if (!c || !sala) return null;
+  if (c.estado === 'conectado') return <p className="small center tv__conexao is-ok" data-testid="tv-conexao" data-estado="conectado">📶 Conectada à sala <b>{sala}</b>. Confira se é o mesmo código que aparece no celular do organizador.</p>;
+  return (
+    <p className="small center tv__conexao neg" data-testid="tv-conexao" data-estado={c.estado}>
+      {c.estado === 'conectando' ? '⏳ Conectando ao servidor da sala…' : '⚠️ Esta TV não está conseguindo falar com o servidor da sala.'}
+      {c.erro && <><br /><span className="muted">Detalhe: {c.erro}</span></>}
+      {c.estado === 'erro' && <><br />Confira a internet da TV. Se não resolver, espelhe a tela de um celular na TV.</>}
+    </p>
+  );
+}
+
 function TvScreen() {
   const { state, carregando, kind } = usePublicState();
   useWakeLock(true);
@@ -72,6 +91,7 @@ function TvScreen() {
             ? 'Modo local: abra o jogo do organizador neste mesmo navegador (outra aba ou janela) para esta tela acompanhar.'
             : 'Esta tela atualiza sozinha assim que o celular do organizador iniciar o jogo.'}
         </p>
+        {kind === 'sala' && <ConexaoInfo sala={sala} />}
         {qrEquipes}
         {controles}
       </main>
