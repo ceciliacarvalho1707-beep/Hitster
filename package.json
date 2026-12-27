@@ -12,6 +12,7 @@
     "test:e2e": "node e2e/e2e.mjs && node e2e/rooms.mjs"
   },
   "dependencies": {
+    "abortcontroller-polyfill": "^1.7.8",
     "mqtt": "^5.16.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
