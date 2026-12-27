@@ -113,8 +113,9 @@ describe('correção com o banco inteiro', () => {
     expect(proprios.map((s) => s.titulo)).toEqual([]);
     const confusoes: string[] = [];
     for (const a of titulos) for (const b of titulos) {
-      const outros = titulos.filter((t) => t !== b);
-      if (a !== b && normalize(a) !== normalize(b) && textMatches(a, [b], outros)) confusoes.push(`${a} → ${b}`);
+      // "a" é sempre um dos "outros títulos" do banco quando a resposta certa é "b"; passar só [a]
+      // dá o mesmo resultado que a lista inteira e evita varrer 1.500 títulos a cada par.
+      if (a !== b && normalize(a) !== normalize(b) && textMatches(a, [b], [a])) confusoes.push(`${a} → ${b}`);
     }
     expect(confusoes).toEqual([]);
   }, 60000);
