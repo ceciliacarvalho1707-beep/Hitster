@@ -19,6 +19,23 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Se o app não abrir (navegador muito antigo, p.ex. de Smart TV), mostra o motivo na tela em vez de ficar em branco.
+      (function () {
+        function mostrar(msg) {
+          setTimeout(function () {
+            var root = document.getElementById('root');
+            if (!root || root.children.length) return;
+            root.innerHTML = '<div style="padding:32px;font:20px sans-serif;color:#fff;max-width:900px;margin:auto">' +
+              '<h2>Este navegador não conseguiu abrir o jogo</h2>' +
+              '<p>Tente atualizar o navegador da TV ou espelhar a tela de um celular/notebook.</p>' +
+              '<p style="opacity:.7;font-size:14px">Detalhe: ' + String(msg).replace(/</g, '&lt;') + '</p></div>';
+          }, 1500);
+        }
+        window.addEventListener('error', function (e) { mostrar(e.message || 'erro desconhecido'); });
+        setTimeout(function () { mostrar('o app não carregou em 15 s'); }, 15000);
+      })();
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
